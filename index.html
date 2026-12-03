@@ -140,9 +140,10 @@
   </head>
   <body>
     <main class="card">
+      <!-- Setup -->
       <section id="setup">
         <h1>🎅 Secret Santa</h1>
-        <p>Přidej účastníky</p>
+        <p>Přidej všechny účastníky</p>
         <form class="row" id="addForm">
           <input
             id="nameInput"
@@ -154,30 +155,54 @@
         </form>
         <div class="err" id="err"></div>
         <ul id="list"></ul>
-        <button class="full" id="startBtn" disabled>Začít</button>
+        <button class="full" id="startBtn" disabled>
+          Zamíchat &amp; předávat zařízení
+        </button>
+        <button
+          class="full ghost"
+          id="linksBtn"
+          disabled
+          style="margin-top: 8px"
+        >
+          Zamíchat &amp; vygenerovat soukromé odkazy
+        </button>
       </section>
 
+      <!-- Private links (organizer) -->
+      <section id="links" class="hidden">
+        <h2>Soukromé odkazy</h2>
+        <p>
+          Pošli každému účastníkovy <b>jen jeho odkaz.</b> Odkazy obsahují
+          výsledek losu, takže jej neotvírej sama.
+        </p>
+        <ul id="linkList"></ul>
+        <button class="full ghost" id="linksBackBtn">Zpět</button>
+      </section>
+
+      <!-- Hand over -->
       <section id="handover" class="hidden">
         <div class="progress" id="progress"></div>
         <h2>Předej zařízení účastníkovi</h2>
         <div class="big" id="handoverName"></div>
-        <p>Jenom tento účastník by se měl dívat na obrazovku</p>
+        <p>Jenom tento účastník by se měl dívat na obrazovku.</p>
         <button class="full" id="imBtn"></button>
       </section>
 
+      <!-- Reveal -->
       <section id="reveal" class="hidden">
         <h2 id="revealHello"></h2>
-        <p>Jsi Secret Santou pro účastníka:</p>
+        <p>Jsi Secret Santa pro:</p>
         <div class="big" id="target">••••••</div>
-        <button class="full ghost" id="showBtn">Klikni pro zobrazení</button>
+        <button class="full ghost" id="showBtn">Zobrazit</button>
         <button class="full hidden" id="doneBtn" style="margin-top: 8px">
           Mám to - schovat
         </button>
       </section>
 
+      <!-- Finished -->
       <section id="finished" class="hidden">
-        <h1>🎁 Všechno hotovo!</h1>
-        <p>Všichni by teď měli vědět, komu dělají Secret Santu</p>
+        <h1>🎁 Vše hotovo!</h1>
+        <p>Všichni teď ví, koho mají obdarovat.</p>
         <button class="full" id="restartBtn">Začít od začátku</button>
       </section>
     </main>
@@ -185,7 +210,7 @@
     <script>
       (function () {
         const $ = (id) => document.getElementById(id);
-        const screens = ["setup", "handover", "reveal", "finished"];
+        const screens = ["setup", "handover", "reveal", "finished", "links"];
         const show = (name) =>
           screens.forEach((s) => $(s).classList.toggle("hidden", s !== name));
 
@@ -193,6 +218,7 @@
         let assignment = [];
         let current = 0;
 
+        // ---- Setup ----
         function renderList() {
           const ul = $("list");
           ul.textContent = "";
@@ -202,7 +228,7 @@
             span.textContent = n;
             const rm = document.createElement("button");
             rm.textContent = "×";
-            rm.title = "Remove";
+            rm.title = "Smazat";
             rm.onclick = () => {
               names.splice(i, 1);
               renderList();
@@ -211,6 +237,7 @@
             ul.appendChild(li);
           });
           $("startBtn").disabled = names.length < 3;
+          $("linksBtn").disabled = names.length < 3;
         }
 
         $("addForm").addEventListener("submit", (e) => {
@@ -219,7 +246,7 @@
           $("err").textContent = "";
           if (!name) return;
           if (names.some((n) => n.toLowerCase() === name.toLowerCase())) {
-            $("err").textContent = "Toto jméno je již v seznamu";
+            $("err").textContent = "Tohle jméno je již v seznamu.";
             return;
           }
           names.push(name);
@@ -275,8 +302,91 @@
           $("doneBtn").classList.remove("hidden");
         };
 
+        // ---- Private links ----
+        // Each link carries only that person's giver/receiver pair, in the URL fragment
+        // (the part after '#', which is never sent to a server).
+        const b64 = (s) => {
+          const bytes = new TextEncoder().encode(s);
+          let bin = "";
+          bytes.forEach((b) => (bin += String.fromCharCode(b)));
+          return btoa(bin)
+            .replace(/\+/g, "-")
+            .replace(/\//g, "_")
+            .replace(/=+$/, "");
+        };
+        const unb64 = (s) => {
+          s = s.replace(/-/g, "+").replace(/_/g, "/");
+          while (s.length % 4) s += "=";
+          const bin = atob(s);
+          return new TextDecoder().decode(
+            Uint8Array.from(bin, (c) => c.charCodeAt(0)),
+          );
+        };
+
+        $("linksBtn").onclick = () => {
+          const a = sattolo(names.length);
+          const base = location.href.split("#")[0];
+          const ul = $("linkList");
+          ul.textContent = "";
+          names.forEach((n, i) => {
+            const url =
+              base + "#r=" + b64(JSON.stringify({ g: n, t: names[a[i]] }));
+            const li = document.createElement("li");
+            const span = document.createElement("span");
+            span.textContent = n;
+            const btn = document.createElement("button");
+            btn.textContent = "Zkopírovat odkaz";
+            btn.className = "alt";
+            btn.style.fontSize = ".85rem";
+            btn.onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(url);
+                btn.textContent = "Zkopírováno ✓";
+              } catch (e) {
+                prompt("Zkopírovat tento odkaz:", url);
+              }
+            };
+            li.append(span, btn);
+            ul.appendChild(li);
+          });
+          show("links");
+        };
+        $("linksBackBtn").onclick = () => {
+          $("linkList").textContent = "";
+          show("setup");
+        };
+
+        let linkMode = false;
+        function openFromHash() {
+          const m = location.hash.match(/^#r=(.+)$/);
+          if (!m) return false;
+          try {
+            const d = JSON.parse(unb64(m[1]));
+            if (typeof d.g !== "string" || typeof d.t !== "string")
+              return false;
+            linkMode = true;
+            $("revealHello").textContent = `Ahoj, ${d.g}!`;
+            $("target").textContent = "••••••";
+            $("doneBtn").textContent = "Schovat";
+            $("showBtn").onclick = () => {
+              $("target").textContent = d.t;
+              $("showBtn").classList.add("hidden");
+              $("doneBtn").classList.remove("hidden");
+            };
+            show("reveal");
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+
         $("doneBtn").onclick = () => {
           $("target").textContent = "••••••";
+          if (linkMode) {
+            $("showBtn").classList.remove("hidden");
+            $("doneBtn").classList.add("hidden");
+            return;
+          }
           current++;
           if (current >= names.length) {
             assignment = [];
@@ -294,7 +404,7 @@
         };
 
         renderList();
-        show("setup");
+        if (!openFromHash()) show("setup");
       })();
     </script>
   </body>
